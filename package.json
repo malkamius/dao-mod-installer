@@ -1,0 +1,26 @@
+{
+  "name": "dazip-manager",
+  "version": "1.0.0",
+  "description": "A simple Node.js script to install and uninstall Dragon Age: Origins .dazip mods on Linux.",
+  "main": "dazip-manager.js",
+  "type": "module",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "dragon-age",
+    "mod",
+    "dazip",
+    "linux",
+    "proton"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "adm-zip": "^0.5.10",
+    "chalk": "^5.3.0",
+    "fs-extra": "^11.2.0",
+    "xml-js": "^1.6.11",
+    "yargs": "^17.7.2"
+  }
+}

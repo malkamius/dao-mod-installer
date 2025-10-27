@@ -1,0 +1,53 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+
+        {
+            "type": "node",
+            "request": "launch",
+            "name": "Launch Program",
+            "skipFiles": [
+                "<node_internals>/**"
+            ],
+            "program": "${workspaceFolder}/dazip-manager.js",
+            "args": ["test-mod.zip"]
+        },
+
+        {
+            "type": "node",
+            "request": "launch",
+            "name": "Launch Program (Uninstall)",
+            "skipFiles": [
+                "<node_internals>/**"
+            ],
+            "program": "${workspaceFolder}/dazip-manager.js",
+            "args": ["test-mod.zip", "-u"]
+        }
+        ,
+
+        {
+            "type": "node",
+            "request": "launch",
+            "name": "Launch Program (No Filepath)",
+            "skipFiles": [
+                "<node_internals>/**"
+            ],
+            "program": "${workspaceFolder}/dazip-manager.js",
+        }
+        ,
+
+        {
+            "type": "node",
+            "request": "launch",
+            "name": "Launch Program (Uninstall)(No Filepath)",
+            "skipFiles": [
+                "<node_internals>/**"
+            ],
+            "program": "${workspaceFolder}/dazip-manager.js",
+            "args": ["-u"]
+        }
+    ]
+}
