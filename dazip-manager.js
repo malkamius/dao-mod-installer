@@ -659,7 +659,7 @@ async function uninstallMod(zipPath) {
 async function main() {
   try {
     // Parse CLI args early so the user can override the detected Documents path.
-    const yarg = yargs(hideBin(process.argv))
+    const argv = yargs(hideBin(process.argv))
       .usage('Usage: $0 <file.dazip> [options]')
       .demandCommand(1, 'You must provide the path to a .dazip file.')
       .option('u', {
