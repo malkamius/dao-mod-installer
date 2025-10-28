@@ -3,10 +3,11 @@
 import yargs from 'yargs';
 import { hideBin } from 'yargs/helpers';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import os from 'os';
 import fs from 'fs-extra';
 import AdmZip from 'adm-zip';
-import { xml2js } from 'xml-js';
+import { xml2js, js2xml } from 'xml-js';
 import chalk from 'chalk';
 
 // --- CONFIGURATION ---
@@ -104,7 +105,7 @@ function findZipEntryCaseInsensitive(zip, targetName) {
  * @param {AdmZip} zip
  * @returns {string} The mod name, or "Unknown Mod"
  */
-function displayModInfo(zip) {
+function getAndDisplayModInfo(zip) {
   const manifestEntry = findZipEntryCaseInsensitive(zip, 'manifest.xml');
   if (!manifestEntry) {
     console.log(chalk.yellow('Warning: manifest.xml not found in zip.'));
@@ -117,19 +118,275 @@ function displayModInfo(zip) {
     
     const modName = manifest?.Manifest?.AddInsList?.AddInItem?._attributes?.Name || 'Unknown Mod';
     const description = manifest?.Manifest?.AddInsList?.AddInItem?.Description["en-us"]?._cdata || "No description found."; //manifest.DAZipManifest?.Description?._text;
-    
+    const addInDefs = manifest?.Manifest?.AddInsList?.AddInItem;
     console.log(chalk.cyan('---------------------------------'));
     console.log(chalk.cyan.bold(`Mod Name: ${modName}`));
     if (description) {
       console.log(chalk.cyan(`Description: ${description}`));
     }
     console.log(chalk.cyan('---------------------------------'));
-    return modName;
-
+    return { modName, description, addInDefs };
   } catch (err) {
     console.error(chalk.red('Error parsing manifest.xml:'), err);
     return 'Unknown Mod';
   }
+}
+
+// --- AddIns.xml helpers ---
+/**
+ * Resolve the path to Settings/addins.xml under the GAME_DOCS_PATH, using
+ * case-insensitive matching for the Settings folder and the addins.xml file.
+ * Returns the full path to addins.xml or null if not found.
+ */
+async function resolveAddinsXmlPath(createIfMissing = false) {
+  if (!GAME_DOCS_PATH) return null;
+
+  // Find Settings folder (case-insensitive)
+  const settingsName = await findCaseInsensitive(GAME_DOCS_PATH, 'Settings');
+  const settingsPath = settingsName ? path.join(GAME_DOCS_PATH, settingsName) : path.join(GAME_DOCS_PATH, 'Settings');
+
+  try {
+    if (!(await fs.pathExists(settingsPath))) {
+      if (createIfMissing) await fs.ensureDir(settingsPath);
+      else return null;
+    }
+  } catch (err) {
+    return null;
+  }
+
+  // Find addins.xml (case-insensitive)
+  const addinsName = await findCaseInsensitive(settingsPath, 'addins.xml');
+  const addinsPath = addinsName ? path.join(settingsPath, addinsName) : path.join(settingsPath, 'addins.xml');
+
+  if (await fs.pathExists(addinsPath)) return addinsPath;
+  return createIfMissing ? addinsPath : null;
+}
+
+async function loadFullXmlDoc(xmlPath) {
+  try {
+    if (!(await fs.pathExists(xmlPath))) return null;
+    const xmlData = await fs.readFile(xmlPath, 'utf8');
+    const parsed = xml2js(xmlData, { compact: false });
+    return parsed;
+  } catch (err) {
+    console.error(chalk.red(`Error loading XML (${xmlPath}):`), err);
+    return null;
+  }
+}
+
+function findAddInsListElement(doc) {
+  if (!doc) return null;
+  const elems = doc.elements || [];
+  // Top-level AddInsList?
+  for (const el of elems) {
+    if (el.type === 'element' && el.name === 'AddInsList') return { parent: doc, element: el };
+  }
+  // Manifest -> AddInsList
+  for (const el of elems) {
+    if (el.type === 'element' && el.name === 'Manifest') {
+      const child = (el.elements || []).find((c) => c.type === 'element' && c.name === 'AddInsList');
+      if (child) return { parent: el, element: child };
+      return { parent: el, element: null };
+    }
+  }
+  return null;
+}
+
+async function saveFullXmlDoc(xmlPath, doc) {
+  try {
+    const xml = js2xml(doc, { compact: false, spaces: 2 });
+    // Create a backup if the file exists and a backup doesn't already exist
+    try {
+      const bakPath = xmlPath + '.bak';
+      if (await fs.pathExists(xmlPath) && !(await fs.pathExists(bakPath))) {
+        await fs.copy(xmlPath, bakPath);
+        console.log(chalk.gray(`Created backup: ${bakPath}`));
+      }
+    } catch (e) {
+      // Non-fatal if backup fails
+      console.log(chalk.gray(`Could not create backup for ${xmlPath}: ${e.message}`));
+    }
+
+    // js2xml includes the declaration when using the non-compact form if doc.declaration exists.
+    await fs.writeFile(xmlPath, xml, 'utf8');
+    console.log(chalk.gray(`Updated addins.xml at: ${xmlPath}`));
+  } catch (err) {
+    console.error(chalk.red(`Error saving XML (${xmlPath}):`), err);
+  }
+}
+
+function compactToElement(obj, nodeName) {
+  const el = { type: 'element', name: nodeName };
+  if (obj && obj._attributes) el.attributes = { ...obj._attributes };
+  const children = [];
+
+  for (const [k, v] of Object.entries(obj || {})) {
+    if (k === '_attributes') continue;
+    if (k === '_text') {
+      children.push({ type: 'text', text: v });
+      continue;
+    }
+    if (k === '_cdata') {
+      children.push({ type: 'cdata', cdata: v });
+      continue;
+    }
+
+    // v can be object (languages, nested elements), array (repeated elements), or a primitive
+    if (typeof v === 'object') {
+      // Handle arrays of repeated elements (Folder: [ {...}, {...} ])
+      if (Array.isArray(v)) {
+        for (const item of v) {
+          if (item === null || item === undefined) continue;
+          if (typeof item === 'object') {
+            children.push(compactToElement(item, k));
+          } else {
+            children.push({ type: 'element', name: k, elements: [{ type: 'text', text: String(item) }] });
+          }
+        }
+      } else if (v._text !== undefined) {
+        children.push({ type: 'element', name: k, elements: [{ type: 'text', text: v._text }] });
+      } else if (v._cdata !== undefined) {
+        children.push({ type: 'element', name: k, elements: [{ type: 'cdata', cdata: v._cdata }] });
+      } else {
+        // Likely a map of language codes or nested elements
+        const subChildren = [];
+        for (const [subk, subv] of Object.entries(v)) {
+          if (subv === null || subv === undefined) continue;
+          if (Array.isArray(subv)) {
+            for (const sitem of subv) {
+              if (typeof sitem === 'object') {
+                subChildren.push(compactToElement(sitem, subk));
+              } else {
+                subChildren.push({ type: 'element', name: subk, elements: [{ type: 'text', text: String(sitem) }] });
+              }
+            }
+          } else if (typeof subv === 'object') {
+            if (subv._cdata !== undefined) subChildren.push({ type: 'element', name: subk, elements: [{ type: 'cdata', cdata: subv._cdata }] });
+            else if (subv._text !== undefined) subChildren.push({ type: 'element', name: subk, elements: [{ type: 'text', text: subv._text }] });
+            else subChildren.push(compactToElement(subv, subk));
+          } else {
+            subChildren.push({ type: 'element', name: subk, elements: [{ type: 'text', text: String(subv) }] });
+          }
+        }
+        children.push({ type: 'element', name: k, elements: subChildren });
+      }
+    } else {
+      children.push({ type: 'element', name: k, elements: [{ type: 'text', text: String(v) }] });
+    }
+  }
+
+  if (children.length) el.elements = children;
+  return el;
+}
+
+/**
+ * Add (or replace) AddInItem definitions from the manifest into the game's addins.xml.
+ */
+async function addAddInItemsToAddinsXml(addInDefs) {
+  if (!addInDefs) return;
+  const addinsPath = await resolveAddinsXmlPath(true);
+  if (!addinsPath) {
+    console.error(chalk.red('Could not resolve path to addins.xml'));
+    return;
+  }
+
+  const doc = (await loadFullXmlDoc(addinsPath)) || { declaration: { attributes: { version: '1.0', encoding: 'UTF-8' } }, elements: [] };
+
+  let info = findAddInsListElement(doc);
+  if (!info) {
+    // No Manifest or AddInsList exists; create AddInsList at top-level
+    const addInsEl = { type: 'element', name: 'AddInsList', elements: [] };
+    doc.elements = doc.elements || [];
+    doc.elements.push(addInsEl);
+    info = { parent: doc, element: addInsEl };
+  }
+
+  const addInsEl = info.element || (info.parent.elements = info.parent.elements || [], info.parent.elements.find(e=>e.name==='AddInsList'));
+  if (!addInsEl.elements) addInsEl.elements = [];
+
+  const existing = addInsEl.elements.filter(e => e.type === 'element' && e.name === 'AddInItem');
+
+  const incomingArray = Array.isArray(addInDefs) ? addInDefs : [addInDefs];
+
+  for (const inc of incomingArray) {
+    // inc may be in compact form (object with _attributes) or already in element form
+    let incEl;
+    if (inc && inc.type === 'element' && inc.name === 'AddInItem') {
+      incEl = inc;
+    } else {
+      incEl = compactToElement(inc, 'AddInItem');
+    }
+    const incKey = (incEl.attributes && (incEl.attributes.UID || incEl.attributes.Name)) || null;
+
+    if (incKey) {
+      const idx = existing.findIndex(e => {
+        const eu = e.attributes && (e.attributes.UID || e.attributes.Name);
+        return eu === incKey;
+      });
+      if (idx >= 0) {
+        // Replace existing element in the main elements array
+        const overallIdx = addInsEl.elements.indexOf(existing[idx]);
+        if (overallIdx >= 0) {
+          addInsEl.elements.splice(overallIdx, 1, incEl);
+          console.log(chalk.yellowBright(`  -> Replaced AddInItem: ${incKey}`));
+        }
+        continue;
+      }
+    }
+
+    // Append new
+    addInsEl.elements.push(incEl);
+    console.log(chalk.green(`  -> Added AddInItem: ${incKey || '<unknown>'}`));
+  }
+
+  await saveFullXmlDoc(addinsPath, doc);
+}
+
+/**
+ * Remove AddInItem definitions matching incoming AddInItems by UID or Name.
+ */
+async function removeAddInItemsFromAddinsXml(addInDefs) {
+  if (!addInDefs) return;
+  const addinsPath = await resolveAddinsXmlPath(false);
+  if (!addinsPath) {
+    console.log(chalk.gray('addins.xml not found; nothing to remove.'));
+    return;
+  }
+
+  const doc = await loadFullXmlDoc(addinsPath);
+  if (!doc) return;
+
+  const info = findAddInsListElement(doc);
+  if (!info || !info.element) {
+    console.log(chalk.gray('No AddInsList found in addins.xml; nothing to remove.'));
+    return;
+  }
+
+  const addInsEl = info.element;
+  addInsEl.elements = addInsEl.elements || [];
+
+  const incomingArray = Array.isArray(addInDefs) ? addInDefs : [addInDefs];
+  const keys = incomingArray.map(i => (i && i._attributes && (i._attributes.UID || i._attributes.Name)) || null).filter(Boolean);
+  if (keys.length === 0) {
+    console.log(chalk.gray('No UID/Name found in manifest AddInItem entries; nothing removed.'));
+    return;
+  }
+
+  const beforeCount = addInsEl.elements.length;
+  addInsEl.elements = addInsEl.elements.filter(el => {
+    if (el.type !== 'element' || el.name !== 'AddInItem') return true;
+    const eu = el.attributes && (el.attributes.UID || el.attributes.Name);
+    return !(eu && keys.includes(eu));
+  });
+
+  const afterCount = addInsEl.elements.length;
+  if (afterCount === beforeCount) {
+    console.log(chalk.gray('No AddInItem entries matched for removal.'));
+    return;
+  }
+
+  await saveFullXmlDoc(addinsPath, doc);
+  console.log(chalk.yellow('Removed AddInItem entries from addins.xml'));
 }
 
 /**
@@ -147,8 +404,9 @@ async function installMod(zipPath) {
     return;
   }
 
-  const modName = displayModInfo(zip);
-  
+  const modInfo = getAndDisplayModInfo(zip);
+  const modName = modInfo.modName || 'Unknown Mod';
+  const addInDefs = modInfo.addInDefs || null;
   // 1. Find the 'Content' folder (case-insensitive) in the zip
   const contentZipEntry = zip.getEntries().find(entry => 
     (entry.isDirectory && entry.entryName.toLowerCase().endsWith('contents/')) 
@@ -225,6 +483,13 @@ async function installMod(zipPath) {
     }
   }
 
+  // Update addins.xml with any AddInItem entries from the manifest
+  try {
+    await addAddInItemsToAddinsXml(addInDefs);
+  } catch (err) {
+    console.error(chalk.red('Failed to update addins.xml after install:'), err);
+  }
+
   console.log(chalk.green.bold(`\nSuccessfully installed "${modName}"!`));
 }
 
@@ -243,8 +508,10 @@ async function uninstallMod(zipPath) {
     return;
   }
 
-  const modName = displayModInfo(zip);
-  
+  const modInfo = getAndDisplayModInfo(zip);
+  const modName = modInfo.modName || 'Unknown Mod';
+  const addInDefs = modInfo.addInDefs || null;
+
   // 1. Find the 'Content' folder (case-insensitive) in the zip
   const contentZipEntry = zip.getEntries().find(entry => 
     (entry.isDirectory && entry.entryName.toLowerCase().endsWith('contents/')) 
@@ -319,7 +586,7 @@ async function uninstallMod(zipPath) {
     }
   } else {
     console.log(chalk.yellow('\nNo matching files found to remove.'));
-    return;
+    //return;
   }
   
   // 5. Clean up empty directories
@@ -378,89 +645,115 @@ async function uninstallMod(zipPath) {
     }
   }
   
+  // Update addins.xml to remove entries from the manifest
+  try {
+    await removeAddInItemsFromAddinsXml(addInDefs);
+  } catch (err) {
+    console.error(chalk.red('Failed to update addins.xml after uninstall:'), err);
+  }
+
   console.log(chalk.green.bold(`\nSuccessfully uninstalled "${modName}"!`));
 }
 
 // --- Main Execution ---
 async function main() {
-  // Parse CLI args early so the user can override the detected Documents path.
-  const argv = yargs(hideBin(process.argv))
-    .usage('Usage: $0 <file.dazip> [options]')
-    .demandCommand(1, 'You must provide the path to a .dazip file.')
-    .option('u', {
-      alias: 'uninstall',
-      describe: 'Uninstall the specified mod',
-      type: 'boolean',
-      default: false,
-    })
-    .option('g', {
-      alias: 'game-path',
-      describe: 'Override the Dragon Age Documents path (takes precedence over auto-detection).',
-      type: 'string',
-    })
-    .help('h')
-    .alias('h', 'help')
-    .argv;
+  try {
+    // Parse CLI args early so the user can override the detected Documents path.
+    const yarg = yargs(hideBin(process.argv))
+      .usage('Usage: $0 <file.dazip> [options]')
+      .demandCommand(1, 'You must provide the path to a .dazip file.')
+      .option('u', {
+        alias: 'uninstall',
+        describe: 'Uninstall the specified mod',
+        type: 'boolean',
+        default: false,
+      })
+      .option('g', {
+        alias: 'game-path',
+        describe: 'Override the Dragon Age Documents path (takes precedence over auto-detection).',
+        type: 'string',
+      })
+      .help('h')
+      .alias('h', 'help')
+      .argv;
 
-  // Respect CLI override first, then environment variable, then auto-detect.
-  const cliOverride = argv.g || argv['game-path'] || argv.gamePath || null;
-  const envOverride = process.env.DAZIP_GAME_DOCS_PATH || null;
+      // Respect CLI override first, then environment variable, then auto-detect.
+      const cliOverride = argv.g || argv['game-path'] || argv.gamePath || null;
+      const envOverride = process.env.DAZIP_GAME_DOCS_PATH || null;
 
-  if (cliOverride || envOverride) {
-    const candidate = cliOverride || envOverride;
-    let resolvedCandidate = candidate;
+      if (cliOverride || envOverride) {
+        const candidate = cliOverride || envOverride;
+        let resolvedCandidate = candidate;
 
-    try {
-      if (!await fs.pathExists(resolvedCandidate)) {
-        // Try a case-insensitive match for the final segment
-        const parent = path.dirname(resolvedCandidate);
-        const base = path.basename(resolvedCandidate);
-        const found = await findCaseInsensitive(parent, base);
-        if (found) {
-          resolvedCandidate = path.join(parent, found);
+        try {
+          if (!await fs.pathExists(resolvedCandidate)) {
+            // Try a case-insensitive match for the final segment
+            const parent = path.dirname(resolvedCandidate);
+            const base = path.basename(resolvedCandidate);
+            const found = await findCaseInsensitive(parent, base);
+            if (found) {
+              resolvedCandidate = path.join(parent, found);
+            }
+          }
+        } catch (err) {
+          // ignore and let existence check below handle it
         }
+
+        if (await fs.pathExists(resolvedCandidate)) {
+          GAME_DOCS_PATH = resolvedCandidate;
+          console.log(chalk.gray(`Using Dragon Age documents path (override): ${GAME_DOCS_PATH}`));
+        } else {
+          console.error(chalk.red(`Error: Provided game path does not exist: ${candidate}`));
+          return;
+        }
+      } else {
+        // No override provided - attempt auto-detection
+        const resolved = await resolveGameDocsPath();
+        if (!resolved) {
+          console.error(chalk.red('Error: Dragon Age documents path not found. Tried these candidates:'));
+          console.error(chalk.red(' - ' + path.join(os.homedir(), '.steam/steam/steamapps/compatdata/47810/pfx/drive_c/users/steamuser/Documents/BioWare/Dragon Age')));
+          console.error(chalk.red(' - ' + path.join(os.homedir(), 'Documents', 'BioWare', 'Dragon Age')));
+          console.error(chalk.red(' - ' + path.join(os.homedir(), 'My Documents', 'BioWare', 'Dragon Age')));
+          console.error(chalk.yellow('If you have a custom Documents location, provide it with --game-path or set the DAZIP_GAME_DOCS_PATH environment variable.'));
+          return;
+        }
+
+        GAME_DOCS_PATH = resolved;
+        console.log(chalk.gray(`Using Dragon Age documents path: ${GAME_DOCS_PATH}`));
       }
-    } catch (err) {
-      // ignore and let existence check below handle it
-    }
 
-    if (await fs.pathExists(resolvedCandidate)) {
-      GAME_DOCS_PATH = resolvedCandidate;
-      console.log(chalk.gray(`Using Dragon Age documents path (override): ${GAME_DOCS_PATH}`));
-    } else {
-      console.error(chalk.red(`Error: Provided game path does not exist: ${candidate}`));
-      return;
-    }
-  } else {
-    // No override provided - attempt auto-detection
-    const resolved = await resolveGameDocsPath();
-    if (!resolved) {
-      console.error(chalk.red('Error: Dragon Age documents path not found. Tried these candidates:'));
-      console.error(chalk.red(' - ' + path.join(os.homedir(), '.steam/steam/steamapps/compatdata/47810/pfx/drive_c/users/steamuser/Documents/BioWare/Dragon Age')));
-      console.error(chalk.red(' - ' + path.join(os.homedir(), 'Documents', 'BioWare', 'Dragon Age')));
-      console.error(chalk.red(' - ' + path.join(os.homedir(), 'My Documents', 'BioWare', 'Dragon Age')));
-      console.error(chalk.yellow('If you have a custom Documents location, provide it with --game-path or set the DAZIP_GAME_DOCS_PATH environment variable.'));
-      return;
-    }
+      const zipPath = path.resolve(argv._[0]); // Get the first (non-option) argument
 
-    GAME_DOCS_PATH = resolved;
-    console.log(chalk.gray(`Using Dragon Age documents path: ${GAME_DOCS_PATH}`));
+      if (!fs.pathExistsSync(zipPath)) {
+        console.error(chalk.red(`Error: File not found: ${zipPath}`));
+        return;
+      }
+
+      if (argv.uninstall) {
+        await uninstallMod(zipPath);
+      } else {
+        await installMod(zipPath);
+      }
+    }
+    catch (err)
+    {
+      console.error(chalk.red.bold('An error occurred during execution:'), err);
+    }
   }
 
-  const zipPath = path.resolve(argv._[0]); // Get the first (non-option) argument
-
-  if (!fs.pathExistsSync(zipPath)) {
-    console.error(chalk.red(`Error: File not found: ${zipPath}`));
-    return;
+// Only run main() when this file is executed directly (not when imported by tests)
+try {
+  const scriptPath = path.resolve(fileURLToPath(import.meta.url));
+  const invokedPath = process.argv && process.argv[1] ? path.resolve(process.argv[1]) : null;
+  if (invokedPath && scriptPath === invokedPath) {
+    main().catch(err => {
+      console.error(chalk.red.bold('An unexpected error occurred:'), err);
+    });
   }
-
-  if (argv.uninstall) {
-    await uninstallMod(zipPath);
-  } else {
-    await installMod(zipPath);
-  }
+} catch (e) {
+  // If anything goes wrong determining execution context, avoid running main automatically.
 }
 
-main().catch(err => {
-  console.error(chalk.red.bold('An unexpected error occurred:'), err);
-});
+// Exports for testing and programmatic usage
+export function setGameDocsPath(p) { GAME_DOCS_PATH = p; }
+export { addAddInItemsToAddinsXml, removeAddInItemsFromAddinsXml, resolveAddinsXmlPath, loadFullXmlDoc, saveFullXmlDoc, installMod, uninstallMod };

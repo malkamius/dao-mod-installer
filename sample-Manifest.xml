@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Manifest Type="AddIn">
+	<AddInsList>
+		<AddInItem UID="TestInstaller" Name="TestInstaller" ExtendedModuleUID="Single Player" Priority="100" Enabled="1" State="2" Format="1">
+			<Title DefaultText="Test Installer v1">
+				<en-us>
+					<![CDATA[Test Installer v1]]>
+				</en-us>
+				<fr-fr>
+					<![CDATA[Test Installer v1]]>
+				</fr-fr>
+				<it-it>
+					<![CDATA[Test Installer v1]]>
+				</it-it>
+				<de-de>
+					<![CDATA[Test Installer v1]]>
+				</de-de>
+				<es-es>
+					<![CDATA[Test Installer v1]]>
+				</es-es>
+				<pl-pl>
+					<![CDATA[Test Installer v1]]>
+				</pl-pl>
+				<ru-ru>
+					<![CDATA[Test Installer v1]]>
+				</ru-ru>
+				<pseudo>
+					<![CDATA[Test Installer v1]]>
+				</pseudo>
+				<cs-cz>
+					<![CDATA[Test Installer v1]]>
+				</cs-cz>
+				<hu-hu>
+					<![CDATA[Test Installer v1]]>
+				</hu-hu>
+			</Title>
+			<Description DefaultText="Makes sure files are copied/deleted. Tests Manifest.xml reading.">
+				<en-us>
+					<![CDATA[Makes sure files are copied/deleted. Tests Manifest.xml reading.]]>
+				</en-us>
+				<fr-fr>
+					<![CDATA[Makes sure files are copied/deleted. Tests Manifest.xml reading.]]>
+				</fr-fr>
+				<it-it>
+					<![CDATA[Makes sure files are copied/deleted. Tests Manifest.xml reading.]]>
+				</it-it>
+				<de-de>
+					<![CDATA[Makes sure files are copied/deleted. Tests Manifest.xml reading.]]>
+				</de-de>
+				<es-es>
+					<![CDATA[Makes sure files are copied/deleted. Tests Manifest.xml reading.]]>
+				</es-es>
+				<pl-pl>
+					<![CDATA[Makes sure files are copied/deleted. Tests Manifest.xml reading.]]>
+				</pl-pl>
+				<ru-ru>
+					<![CDATA[Makes sure files are copied/deleted. Tests Manifest.xml reading.]]>
+				</ru-ru>
+				<pseudo>
+					<![CDATA[Makes sure files are copied/deleted. Tests Manifest.xml reading.]]>
+				</pseudo>
+				<cs-cz>
+					<![CDATA[Makes sure files are copied/deleted. Tests Manifest.xml reading.]]>
+				</cs-cz>
+				<hu-hu>
+					<![CDATA[Makes sure files are copied/deleted. Tests Manifest.xml reading.]]>
+				</hu-hu>
+			</Description>
+			<Image>cg_ico_race_dog</Image>
+			<Rating DefaultText="">
+				<en-us>
+					<![CDATA[]]>
+				</en-us>
+				<fr-fr>
+					<![CDATA[]]>
+				</fr-fr>
+				<it-it>
+					<![CDATA[]]>
+				</it-it>
+				<de-de>
+					<![CDATA[]]>
+				</de-de>
+				<es-es>
+					<![CDATA[]]>
+				</es-es>
+				<pl-pl>
+					<![CDATA[]]>
+				</pl-pl>
+				<ru-ru>
+					<![CDATA[]]>
+				</ru-ru>
+				<pseudo>
+					<![CDATA[]]>
+				</pseudo>
+				<cs-cz>
+					<![CDATA[]]>
+				</cs-cz>
+				<hu-hu>
+					<![CDATA[]]>
+				</hu-hu>
+			</Rating>
+			<RatingDescription DefaultText="">
+				<en-us>
+					<![CDATA[]]>
+				</en-us>
+				<fr-fr>
+					<![CDATA[]]>
+				</fr-fr>
+				<it-it>
+					<![CDATA[]]>
+				</it-it>
+				<de-de>
+					<![CDATA[]]>
+				</de-de>
+				<es-es>
+					<![CDATA[]]>
+				</es-es>
+				<pl-pl>
+					<![CDATA[]]>
+				</pl-pl>
+				<ru-ru>
+					<![CDATA[]]>
+				</ru-ru>
+				<pseudo>
+					<![CDATA[]]>
+				</pseudo>
+				<cs-cz>
+					<![CDATA[]]>
+				</cs-cz>
+				<hu-hu>
+					<![CDATA[]]>
+				</hu-hu>
+			</RatingDescription>
+			<URL DefaultText="">
+				<en-us>
+					<![CDATA[]]>
+				</en-us>
+				<fr-fr>
+					<![CDATA[]]>
+				</fr-fr>
+				<it-it>
+					<![CDATA[]]>
+				</it-it>
+				<de-de>
+					<![CDATA[]]>
+				</de-de>
+				<es-es>
+					<![CDATA[]]>
+				</es-es>
+				<pl-pl>
+					<![CDATA[]]>
+				</pl-pl>
+				<ru-ru>
+					<![CDATA[]]>
+				</ru-ru>
+				<pseudo>
+					<![CDATA[]]>
+				</pseudo>
+				<cs-cz>
+					<![CDATA[]]>
+				</cs-cz>
+				<hu-hu>
+					<![CDATA[]]>
+				</hu-hu>
+			</URL>
+			<ReleaseDate>20/1/2010</ReleaseDate>
+			<Version/>
+			<GameVersion>1.0</GameVersion>
+			<Type>1</Type>
+			<Publisher DefaultText="cking999@gmail.com">
+				<en-us>
+					<![CDATA[cking999@gmail.com]]>
+				</en-us>
+				<fr-fr>
+					<![CDATA[cking999@gmail.com]]>
+				</fr-fr>
+				<it-it>
+					<![CDATA[cking999@gmail.com]]>
+				</it-it>
+				<de-de>
+					<![CDATA[cking999@gmail.com]]>
+				</de-de>
+				<es-es>
+					<![CDATA[cking999@gmail.com]]>
+				</es-es>
+				<pl-pl>
+					<![CDATA[cking999@gmail.com]]>
+				</pl-pl>
+				<ru-ru>
+					<![CDATA[cking999@gmail.com]]>
+				</ru-ru>
+				<pseudo>
+					<![CDATA[cking999@gmail.com]]>
+				</pseudo>
+				<cs-cz>
+					<![CDATA[cking999@gmail.com]]>
+				</cs-cz>
+				<hu-hu>
+					<![CDATA[cking999@gmail.com]]>
+				</hu-hu>
+			</Publisher>
+			<PrereqList/>
+			<FileList>
+				<Folder src="packages/" Type="package"/>
+				<Folder src="addins/" Type="addin"/>
+			</FileList>
+		</AddInItem>
+	</AddInsList>
+</Manifest>

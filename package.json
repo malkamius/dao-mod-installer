@@ -5,7 +5,7 @@
   "main": "dazip-manager.js",
   "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "cross-env NODE_ENV=test node --experimental-vm-modules ./node_modules/jest/bin/jest.js"
   },
   "keywords": [
     "dragon-age",
@@ -22,5 +22,10 @@
     "fs-extra": "^11.2.0",
     "xml-js": "^1.6.11",
     "yargs": "^17.7.2"
-  }
+  },
+    "devDependencies": {
+      "cross-env": "^10.1.0",
+      "jest": "^29.6.0",
+      "ts-jest": "^29.4.5"
+    }
 }
